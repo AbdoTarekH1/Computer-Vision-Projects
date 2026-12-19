@@ -1,31 +1,79 @@
-## Challenges & How I Solved Them
+<div align="center">
 
-| Challenge | Why It Mattered | How I Solved It |
-| --- | --- | --- |
-| **Corner detection in low contrast & clutter** | Standard Canny edge detection and largest-quad contour search break down when document borders blend into desks, shadows, or busy backgrounds. | Added **Auto-Canny** thresholding and a **dual-stage detector** that falls back to **Hough-line clustering and line-intersection geometry** when contour detection fails to find a valid quadrilateral. |
-| **Uneven lighting and shadows** | Cast shadows and uneven brightness cause global thresholds to blot out text or drop faint characters before OCR. | Implemented shadow-flattening and adaptive filters inside `enhance_scan()`, including adaptive thresholding (`"bw"`), shadow-flattened grayscale (`"enhanced_gray"`), LAB lightness (`L`)-channel shadow normalization (`"soft_color"`), and per-channel normalization (`"magic_color"`). |
-| **Sideways mobile photos (EXIF rotation)** | Phone cameras store orientation in EXIF metadata rather than rotating pixel arrays, so images can load sideways in OpenCV and break warping/OCR. | Added **EXIF-aware image loading** so orientation is normalized before running edge detection, homography, and OCR. |
-| **Processing speed on high-res photos** | Running edge and contour detection directly on full-resolution smartphone images slows down batch runs. | **Downscaled** input frames during edge/corner detection before applying the four-point perspective transform (`four_point_transform`). |
-| **Grayscale-only PDF export & BGR/RGB mismatch** | `enhance_scan()` defaults to `mode="bw"` (`cv2.COLOR_BGR2GRAY`), `"enhanced_gray"` is single-channel, and Cell 5 computed `scan_color` (`"magic_color"`) without displaying it in the preview grid. Additionally, OpenCV uses **BGR** while Pillow, matplotlib, and Tesseract expect **RGB**. | Explicitly switched the PDF export path to a color mode (`"soft_color"` or `"magic_color"`) and converted frames with `cv2.COLOR_BGR2RGB` before passing them to `Image.fromarray(...)` and `pytesseract.image_to_pdf_or_hocr(...)` (and used `cmap=None` when previewing color panels in matplotlib). |
-| **Bilingual Arabic & English searchable PDFs** | Default Tesseract setups only cover English and raw image exports produce non-searchable PDFs. | Configured `tesseract-ocr-ara` with `pytesseract.image_to_pdf_or_hocr(..., extension="pdf", lang="ara+eng")` and merged individual PDF byte streams (`io.BytesIO` + `PdfReader`/`PdfWriter`) into a single multi-page searchable PDF. |
+# Automatic Document & ID Scanner
 
-## Extras Beyond Core Project Requirements
+**Turn angled phone photos of pages, notes, and ID cards into flat, shadow-free scans and searchable Arabic/English PDFs.**
 
-The baseline requirement for the project is a classic "CamScanner"-style rectifier using Canny edge detection, contour detection, perspective warping/homography, and basic image enhancement for documents and ID cards. Beyond that core pipeline, I built:
+![Python](https://img.shields.io/badge/Python-3.8%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)
+![Google Colab](https://img.shields.io/badge/Google%20Colab-Ready-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white)
+![Tesseract OCR](https://img.shields.io/badge/OCR-Tesseract%20(ara%2Beng)-2C3E50?style=for-the-badge)
 
-* **Batch multi-page searchable PDF export** *(originally a stretch goal)*: Processes a folder of `.jpg`, `.jpeg`, `.png`, and `.webp` images into a single multi-page PDF with an invisible searchable text layer using `pytesseract` and `PdfReader`/`PdfWriter`.
-* **Bilingual Arabic + English OCR**: Added `tesseract-ocr-ara` support (`lang="ara+eng"`) to generate searchable text across Arabic and English documents rather than English only.
-* **Dual-stage corner detection with Hough fallback**: Extended basic contour detection with Auto-Canny thresholding and a Hough-line intersection fallback for difficult lighting and cluttered backgrounds.
-* **Five-mode enhancement suite (`enhance_scan`)**: Supports `"bw"`, `"enhanced_gray"`, `"soft_color"` (LAB `L`-channel normalization to keep hues natural), `"magic_color"` (per-channel normalization for a whiter background), and `"original"` (unenhanced warp).
-* **EXIF-aware loading & downscaled detection**: Correctly handles smartphone orientation metadata and accelerates corner detection on high-resolution photos.
-* **Multi-panel diagnostic visualization grid**: Renders pipeline stages side-by-side in matplotlib to inspect detection and enhancement outputs inside the notebook.
+[Overview](#overview) •
+[Features](#key-features) •
+[Pipeline](#pipeline-architecture) •
+[Enhancement Modes](#scan-enhancement-modes) •
+[Challenges](#challenges--how-i-solved-them) •
+[Extras](#extras-beyond-core-requirements) •
+[Results](#results) •
+[Quick Start](#quick-start) •
+[Usage](#usage--api-reference) •
+[Roadmap](#dataset--3-week-roadmap)
 
-## Results
+</div>
 
-### Functional Outcomes
-* **End-to-end rectification:** Automatically detects document/ID quads, applies four-point homography (`four_point_transform`), and produces flattened, top-down scans of textbook pages and ID cards.
-* **Flexible output appearance:** Supports crisp binary scans (`"bw"`), shadow-flattened OCR-oriented grayscale (`"enhanced_gray"`), and natural/high-contrast color scans (`"soft_color"`, `"magic_color"`), alongside unenhanced warps (`"original"`).
-* **Color-preserving searchable PDFs:** After switching out of the default `"bw"` mode and applying `BGR -> RGB` conversion before Pillow/Tesseract, exported PDFs retain color with a selectable, searchable Arabic/English text layer.
+---
 
-### Evaluation Notes & Next Steps
-* Quantitative benchmarks (such as contour-vs-Hough fallback rates, quad-detection success rate, OCR accuracy, and per-page runtime) are not yet logged in this README; the next evaluation step from the project roadmap is stress-testing across 30–50 photos under varied lighting and desk clutter to record those numbers.
+## Overview
+
+Taking quick photos of textbook pages, handwritten notes, or ID cards with a phone usually leaves you with perspective skew, uneven shadows, and distracting backgrounds. This project solves the classic **CamScanner problem** using classical computer vision in **Python + OpenCV** — running end-to-end in **Google Colab** with no deep learning weights or GPU required.
+
+Built as **Project 1** of a computer vision portfolio series, it is designed both for everyday student digitization and for **academic department workflows** such as archiving **Arabic textbook material** into clean, searchable PDFs.
+
+---
+
+## Key Features
+
+- **EXIF-Aware Loading:** Automatically fixes sideways phone camera photos using EXIF metadata (`ImageOps.exif_transpose`) before processing.
+- **Dual-Stage Corner Detection (Automatic):** Combines fast contour approximation (`approxPolyDP`) with a **Hough-line intersection fallback** that recovers page corners even when glare, fingers, or low contrast break the outer edge.
+- **Projective Rectification:** Orders the 4 detected corners consistently and flattens the document with `cv2.findHomography` and `cv2.warpPerspective`.
+- **5 Scan Enhancement Modes:** Switch between untouched color, shadow-removed color, high-contrast "magic color", OCR-friendly shadow-flattened grayscale, and classic black-and-white thresholding.
+- **Batch Folder → Searchable PDF:** Converts a whole folder of photos into a single multi-page PDF with an embedded, selectable **Arabic + English (`ara+eng`)** OCR layer using Tesseract and `pypdf`.
+
+---
+
+## Pipeline Architecture
+
+```mermaid
+flowchart LR
+    A[Phone Photo] --> B[EXIF Fix &<br/>Resize 800px]
+    B --> C[Bilateral Filter &<br/>Auto-Canny + Close]
+    C --> D{Contour Quad<br/>Detected?}
+    D -- Yes --> F[Order 4 Corners<br/>TL, TR, BR, BL]
+    D -- No --> E[Hough-Line Intersection<br/>k-means Fallback]
+    E --> F
+    F --> G[findHomography +<br/>warpPerspective]
+    G --> H[Enhance Scan<br/>bw / gray / color]
+    H --> I[Tesseract OCR<br/>ara+eng]
+    I --> J[Searchable PDF]
+```
+
+| Stage | Technique | Purpose |
+| :--- | :--- | :--- |
+| **1. Preprocessing** | Resize (`height = 800 px`) + Bilateral Filter (`d=9`) | Speeds up detection while smoothing text noise and preserving sharp page edges |
+| **2. Edge Extraction** | Median-based Auto-Canny (`sigma=0.33`) + Morphological Close | Adapts automatically to dark or bright lighting and seals small gaps in borders |
+| **3. Primary Detection** | `cv2.findContours` + `approxPolyDP` (`eps = 0.02–0.05`) | Finds convex 4-corner quads occupying `15%–98%` of the frame; epsilon sweep handles rounded ID card corners |
+| **4. Hough Fallback** | `cv2.HoughLines` + k-means on `(cos 2θ, sin 2θ)` | Clusters dominant lines into 2 perpendicular families without `0 / π` wrap-around and intersects opposite edges |
+| **5. Rectification** | `cv2.findHomography` → `cv2.warpPerspective` | Maps the tilted quadrilateral to a flat top-down rectangle at full original resolution |
+| **6. Post-Processing** | Background normalization or adaptive thresholding | Removes shadows and prepares pages for reading or Tesseract OCR |
+
+---
+
+## Scan Enhancement Modes
+
+Pass any of the five modes to `enhance_scan(warped_bgr, mode=...)` or `batch_scan_to_searchable_pdf(..., enhance_mode=...)`:
+
+| Mode | Color? | How It Works | Best For |
+| :--- | :---: | :--- | :--- |
+| `original` | Yes | Returns the perspective-rectified photo untouched | **ID cards, photos, and clean lighting** where exact colors matter |
+| `soft_color` | Yes | Normalizes shadows on the **
