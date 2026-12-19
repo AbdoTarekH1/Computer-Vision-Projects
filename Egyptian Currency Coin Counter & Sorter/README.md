@@ -11,7 +11,7 @@ An end-to-end **Computer Vision** pipeline built with **OpenCV and Python** that
 
 ## Visual Results (`coins6.jpeg` Real-World Test)
 
-![Annotated Coin Detection Dashboard](assets/results_dashboard.png)
+![Annotated Coin Detection Dashboard](/Result.png)
 
 > *Left:* Annotated output with denomination rings, confidence badges, measured diameters (mm), and top HUD total (**14.75 EGP | 24 Coins**).  
 > *Middle:* Per-denomination value and count breakdown.  
