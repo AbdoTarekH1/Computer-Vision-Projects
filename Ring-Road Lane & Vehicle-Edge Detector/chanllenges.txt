@@ -29,4 +29,8 @@ You can now re-run cell fd6RigaEPWVK to compile your final Day and Night robustn
 
   --------------------------------------------
 
-  
+  Error detecting the right roi for the video so it can see the lanes.
+
+  ------------------------------------------------
+
+The lines where not accurate
