@@ -3,7 +3,6 @@
 > **Computer Vision Portfolio Project · Python · OpenCV · NumPy · Google Colab**  
 > **Difficulty:** Tier 2 (Solo-Friendly, ~3 Weeks) · **Stretch Goal:** Reference-Based Ghost Removal ✅
 
-![Before/After HDR Hero Banner](hdr_outputs/before_after_hero.png)
 
 ## 1. Project Overview
 
