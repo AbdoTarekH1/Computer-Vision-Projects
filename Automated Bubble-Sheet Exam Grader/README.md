@@ -70,8 +70,3 @@ pip install -r requirements.txt
 python main.py --image path/to/exam_sheet.jpg --key path/to/answer_key.json
 ```
 
-## 📬 Contact
-
-* **Author:** [Your Name]
-* **GitHub:** [Your GitHub Profile URL]
-* **LinkedIn:** [Your LinkedIn URL]
