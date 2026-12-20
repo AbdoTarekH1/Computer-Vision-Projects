@@ -1,62 +1,66 @@
-# Automated Bubble-Sheet Exam Grader (Classical OMR)
+# Sports Court Line Detector & Top-Down Tactical View (v2)
 
 ![Python](https://img.shields.io/badge/Python-Classical%20CV-blue)
 ![OpenCV](https://img.shields.io/badge/OpenCV-Image%20Processing-green)
 ![Google Colab](https://img.shields.io/badge/Environment-Google%20Colab-orange)
 ![Explainable](https://img.shields.io/badge/Pipeline-Explainable%20%2F%20No%20Black--Box%20ML-lightgrey)
 
-An explainable, end-to-end Optical Mark Recognition (OMR) system built in **Python** and **OpenCV** (Google Colab) to grade smartphone-photographed multiple-choice exam sheets. Designed to stay transparent and deterministic without requiring deep-learning training data, the pipeline transforms noisy handheld photos into verified student grades, zoomed TA review queues, and department-ready psychometric item-analysis reports.
+An explainable, end-to-end classical computer vision system built in **Python** and **OpenCV** (Google Colab) that detects sports court markings from broadcast or smartphone photos, warps them into a metric top-down tactical diagram, and computes team-level spatial analytics for **FIBA Basketball** and **FIFA Futsal**—with no deep-learning training data required.
 
 ---
 
 ## Project Description
 
-This project automates the grading workflow for a standardized, printable **A4 multiple-choice answer sheet** (canonical rectified resolution: **1240 × 1754 px**) containing:
+This project transforms angled court photographs into accurate **bird's-eye tactical views** and structured coaching telemetry. The **v2** notebook (`Sports_Court_Line_Detector_and_Tactical_View_v2.ipynb`) upgrades a basic line-detection and homography pipeline into a dual-sport, illumination-invariant geometry and analytics engine supporting both **full-court broadcast shots** and **half-court campus photos**.
 
-* **20 multiple-choice questions** with **4 options (`A`–`D`)** per question
-* **6-digit Student ID bubble grid**
-* **Exam Form version selector (`A`, `B`, `C`)** matched to version-specific answer keys
+### Built-In Court Standards
 
-The notebook (`Automated_Bubble_Sheet_Exam_Grader.ipynb`) is documented with **15 explanatory Markdown cells** and **13 structured code cells**, covering every baseline project requirement:
+| Sport | Official Metric Dimensions | Supported Views |
+| :--- | :---: | :--- |
+| **FIBA Basketball** | `28.0 m × 15.0 m` | Full-court broadcast & half-court |
+| **FIFA Futsal** | `40.0 m × 20.0 m` | Full-court broadcast & half-court |
 
-1. **Image Ingestion & Rectification:** Loading smartphone photographs, correcting orientation, and applying four-corner homography perspective warping to a canonical A4 canvas.
-2. **Preprocessing & Thresholding:** Normalizing illumination and applying adaptive thresholding to isolate pencil and pen marks.
-3. **Bubble Detection & Scoring:** Extracting bubble contours, measuring filled-bubble ratios, decoding Student ID digits and Exam Form versions, and comparing responses against the answer key.
-4. **Reporting & Analysis:** Exporting per-student scores, visual overlays, and statistical item-analysis reports.
+### Core Requirements Covered
 
-Rather than relying on an opaque CNN classifier, the pipeline uses classical computer vision so every grading decision can be audited visually via annotated sheet overlays and per-bubble fill metrics.
+1. **Line Segmentation:** Color- and edge-based extraction of painted court markings.
+2. **Hough Line Detection:** Detecting straight court boundary and lane segments.
+3. **Homography & Template Matching:** Estimating perspective transformation matrices to align images with standardized court geometry.
+4. **Top-Down Tactical Projection:** Warping detected courts into clean 2D bird's-eye tactical diagrams.
+5. **Player & Ball Projection (Stretch Goal):** Manually placing players and the ball onto the ground plane and mapping them into metric world coordinates.
 
 ---
 
 ## Pipeline Architecture
 
 ```text
-Smartphone Photo (PNG / JPG)
+Broadcast / Smartphone Court Photo (Full or Half-Court)
         │
         ▼
-[1] EXIF-Safe Loading & Quality Gate (Laplacian Variance ≥ 55.0)
-        │  └── Rejects blurry / out-of-focus scans automatically
-        ▼
-[2] Nested Fiducial Detection (cv2.RETR_TREE) & Homography Warp → 1240 × 1754 px
+[1] Illumination-Invariant Line Segmentation
+    ├── CIE Lab chroma K-means playing-surface masking
+    ├── Morphological white top-hat filtering (suppresses shadows & glare)
+    └── CLAHE contrast enhancement + adaptive thresholding
         │
         ▼
-[3] Auto-Orientation Check (90° Fiducial Aspect Ratio / 180° Top Orientation Bar)
+[2] Robust Hough Line Extraction & Merging
+    ├── Shape-safe cv2.HoughLinesP extraction
+    └── Canonical polar-space clustering + length-weighted PCA merging
         │
         ▼
-[4] 4× Downsampled Flat-Field Illumination Correction + Adaptive Gaussian Thresholding
+[3] Automated Dual-Sport Template Matching
+    ├── Candidate convex quadrilateral filtering + cyclic orientation checks
+    └── Composite overlap scoring (0.72 × F1 + 0.28 × Precision)
+        │  └── Semi-automatic 4-corner fallback with sub-pixel line snap (for occlusions)
+        ▼
+[4] ICP-RANSAC Homography Refinement
+    └── Order-invariant distance-transform lookup table snapping interior markings
         │
         ▼
-[5] Hybrid Residual Grid Alignment (Median Drift from Circular Contours)
-        │
-        ▼
-[6] Eroded Inner-Core Sampling & Per-Sheet Blank-Paper Baseline Calibration
-        │
-        ▼
-[7] 5-State Ambiguity Engine (SINGLE | BLANK | MULTIPLE_MARKS | AMBIGUOUS_ERASE | FAINT_MARK)
-        │
-        ├── Student ID (6-digit) & Form Version (A/B/C) Decoding + Answer-Key Grading
-        ├── Zoomed TA Review Strip Crops (flagged edge cases)
-        └── Psychometric Item Analysis (p, D, r_pb, Distractors, KR-20) & Export Bundle
+[5] Interactive Entity Projection & Tactical Analytics (colab_click_points)
+    ├── HTML5 canvas picker for Team A, Team B, and Ball feet/ground-plane points
+    ├── Voronoi space-control ownership (%) & convex-hull team spacing (m²)
+    ├── Zone classification & passing-lane interception checks (OPEN / BLOCKED)
+    └── Diagnostic PNGs, AR verification overlays & tactical_report.json
 ```
 
 ---
@@ -65,95 +69,105 @@ Smartphone Photo (PNG / JPG)
 
 | Challenge | Impact | Engineering Solution |
 | :--- | :--- | :--- |
-| **`cv2.error` in `cv2.getPerspectiveTransform`** | Synthetic dataset generation crashed when point arrays did not match the expected 4-point shape/dimensions required by OpenCV. | Added explicit validation of the 4-point coordinate vectors and dimensions before invoking `cv2.getPerspectiveTransform`. |
-| **Cluttered Desks & Perspective Tilt** | Naive largest-contour page detection misfires when sheets are photographed off-axis on busy backgrounds. | Replaced plain page edges with **concentric nested square fiducial markers**, verified via `cv2.RETR_TREE` contour hierarchy and concentricity checks. |
-| **Sideways, Upside-Down & EXIF-Rotated Photos** | Phone cameras often store orientation inside EXIF tags, and scans arrive rotated 90° or flipped 180°. | Built **EXIF-safe image loading** combined with **fiducial aspect-ratio checks** (90° correction) and a **top orientation bar check** (180° flip detection). |
-| **Harsh Shadows, Low Light & Overhead Glare** | Uneven lighting washes out bright regions and darkens shadows, causing adaptive thresholds to misclassify empty bubbles. | Implemented **4× downsampled morphological-closing flat-field background division** before adaptive Gaussian thresholding to flatten lighting efficiently. |
-| **Blurry / Out-of-Focus Inputs** | Motion blur silently smears faint marks and corrupts Student ID decoding. | Added a **Laplacian variance blur quality gate** (threshold: `55.0`) to reject ungradable photos upfront with a clear status flag. |
-| **Printer Scaling & Residual Paper Drift** | Minor printer margins or residual warp errors nudge nominal template coordinates slightly off printed circles. | Added **hybrid residual grid alignment**, measuring median positional drift from detected circular printed contours and shifting the sampling grid accordingly. |
-| **Printed Circle Borders & Mixed Writing Tools** | Thick printed outlines inflate fill ratios, light pencils sit close to blank paper values, and partial erasures cause silent errors. | Combined **eroded inner-core mask sampling** (ignoring borders), **per-sheet blank-paper baseline calibration**, and a **5-state ambiguity classifier** routing uncertain rows to human review. |
-| **Classical CV vs. Deep Learning Trade-Off** | A CNN would add training-data overhead and reduce explainability for academic grading audits. | Kept the entire pipeline classical and deterministic so every decision maps directly to calibrated fill metrics and visual crop evidence. |
+| **Arena Glare, Harsh Shadows & Uneven Lighting** | Simple RGB/grayscale thresholding washes out sunlit court lines or triggers false positives across dark shadows. | Combined **CIE Lab chroma K-means** floor masking with **morphological white top-hat filtering** and **CLAHE adaptive thresholding** to isolate white markings invariant to lighting shifts. |
+| **`cv2.HoughLinesP` Array Shape Variability (`IndexError`)** | Different OpenCV builds or sparse edge maps can return nested or unexpected line array dimensions, crashing indexing logic. | Normalized all `cv2.HoughLinesP` outputs into a consistent `(N, 4)` shape before downstream filtering and angle computation. |
+| **Fragmented & Jittery Court Lines** | Occlusions, players standing on lines, and lighting breaks split a single sideline into dozens of noisy micro-segments. | Converted segments into canonical polar form and merged collinear fragments using **length-weighted PCA clustering**. |
+| **Viewpoint & Orientation Ambiguity** | Broadcast side views, end-zone angles, and half-court campus photos produce multiple valid corner combinations. | Filtered candidate convex quadrilaterals with **cyclic orientation checks** and automatically scored hypotheses against exact **FIBA/FIFA** metric templates using $0.72 \times \text{F1} + 0.28 \times \text{Precision}$. |
+| **Interior Marking Drift & Partial Occlusion** | Initial outer-corner homographies leave subtle curvature/drift along paint boxes, arcs, and center circles, or fail if a corner is blocked. | Applied **ICP-RANSAC homography refinement** with an order-invariant **distance-transform lookup table** over densely sampled interior lines, paired with a **manual 4-corner sub-pixel line-snap fallback** for heavily occluded frames. |
+| **Colab Team Selection Bug (`colab_click_points`)** | Re-running the interactive HTML5 canvas cell caused clicks to fail to register team members (`Team A` / `Team B` / `Ball`). | Built a self-contained drop-in replacement using **run-specific unique DOM IDs**, scoped `addEventListener` bindings, live per-team counters, Undo/Clear controls, and CSS-to-native canvas coordinate scaling. |
 
 ---
 
 ## Extra Features Beyond Project Requirements
 
-In addition to the core grading and homography pipeline, the following production-oriented features were engineered:
+Everything below extends the project beyond the baseline line-detection and perspective-warping assignment:
 
-* **Concentric Nested Square Fiducial System (`RETR_TREE`):** Eliminates background clutter false positives during corner detection.
-* **EXIF-Safe Auto-Orientation Engine:** Automatically resolves EXIF rotation tags, 90° sideways captures, and 180° upside-down sheets.
-* **Automatic Blur Quality Gate:** Filters out-of-focus photos using Laplacian variance (`threshold = 55.0`) before scoring.
-* **Fast Flat-Field Illumination Correction:** 4× downsampled morphological-closing background division removes shadows and uneven desk lighting prior to binarization.
-* **Hybrid Residual Grid Alignment:** Self-corrects minor printing and homography drift via median contour center offsets.
-* **Eroded Inner-Core Sampling & Per-Sheet Baseline Calibration:** Prevents printed bubble outlines from biasing fill measurements and adapts thresholds dynamically to each sheet's paper tone and ink contrast.
-* **5-State Ambiguity Classifier & Zoomed TA Review Queues:** Categorizes every response row as `SINGLE`, `BLANK`, `MULTIPLE_MARKS`, `AMBIGUOUS_ERASE`, or `FAINT_MARK`, including flagging double-bubbled Student ID digits, and exports zoomed crop strips for fast manual verification.
-* **Multi-Form Support & 6-Digit Student ID Decoding:** Automatically routes grading to the matching answer key for Exam Form `A`, `B`, or `C`.
-* **Psychometric Item Analysis Suite:** Generates academic assessment statistics beyond basic scores:
-  * **Facility Index ($p$-value):** Item difficulty
-  * **Kelley Discrimination Index ($D$):** Separation between high- and low-scoring cohorts
-  * **Point-Biserial Correlation ($r_{pb}$):** Item-to-total score correlation
-  * **Distractor Breakdown:** Option-level selection distribution across `A`–`D`
-  * **Kuder-Richardson 20 (KR-20):** Internal consistency reliability of the exam
-* **17-Case Synthetic Smartphone Stress-Test Benchmark:** Generates reproducible test scans covering clean pen, blue pen, and pencil sheets, perspective skew, standard and extreme shadows, 90°/180° rotations, multiple marks, erased smudges, faint pencil marks, blank questions, a double-bubbled Student ID digit, extreme shadow + tilt, and an intentionally blurry scan.
-* **Full Department Export Bundle & Audit Trail:** Packages grades, item statistics, dashboards, printable A4 templates (PDF/PNG), annotated graded sheets, zoomed TA review strips, audit logs, and configuration snapshots into a single ZIP archive.
+* **Dual-Sport & Half-Court Parametric Templates:** Exact metric layouts for both **FIBA Basketball (`28.0 m × 15.0 m`)** and **FIFA Futsal (`40.0 m × 20.0 m`)**, covering both full-court broadcast and half-court perspectives.
+* **Illumination-Invariant Segmentation Pipeline:** Multi-stage Lab chroma K-means surface masking, white top-hat morphology, and CLAHE adaptive thresholding.
+* **Length-Weighted PCA Polar Line Merging:** Suppresses segment fragmentation and angular jitter caused by players or broadcast overlays.
+* **Automated Template Scoring with Cyclic Orientation Checks:** Evaluates candidate quadrilaterals automatically across side and end-zone viewpoints without manual initialization.
+* **ICP-RANSAC Sub-Pixel Refinement:** Snaps densely sampled interior markings using a distance-transform lookup table for tighter world-space accuracy.
+* **Semi-Automatic Fallback with Sub-Pixel Line Snap:** Keeps the pipeline usable on heavily occluded real-world frames where fewer than four outer corners are cleanly visible.
+* **AR Verification Overlays:** Reprojects the matched metric template back onto the original broadcast frame so alignment accuracy can be audited visually.
+* **Interactive Colab HTML5 Canvas Tool (`colab_click_points`):** Lets users click player feet and the ball directly on the frame with **Team A**, **Team B**, and **Ball** selectors.
+* **Tactical Analytics Engine:**
+  * **Voronoi Space-Control Ownership:** Computes the percentage of court area controlled by each team.
+  * **Convex-Hull Team Spacing:** Measures team tactical spread in square meters (`m²`).
+  * **Zone Classification:** Labels player/ball positions (e.g., `Inside Paint`, `Beyond 3-Point Arc` in Basketball; penalty-area zones in Futsal).
+  * **Passing-Lane Interception Detection:** Flags candidate passes as `OPEN` or `BLOCKED` based on defender proximity to the lane using a blocking radius.
+* **Synthetic Broadcast Benchmark Suite:** Generates reproducible synthetic test frames with known ground-truth corners and player/ball world coordinates to measure errors quantitatively in pixels and centimeters.
+* **Portfolio-Ready Export Bundle:** Automatically saves staged diagnostics, tactical diagrams, and a machine-readable JSON telemetry report inside `outputs/`.
 
 ---
 
 ## Results & Benchmark Evaluation
 
-The pipeline was evaluated on a **17-scan synthetic smartphone stress-test suite** designed to replicate realistic capture defects (perspective skew, heavy shadows, low light, 90° and 180° rotations, pen/pencil variations, double marks, erased smudges, faint pencil marks, a double-bubbled Student ID digit with blank answers, extreme shadow + tilt, and an out-of-focus blurry image).
+### Evaluation Targets
 
-### Quantitative Performance
+| Metric | Definition | Target |
+| :--- | :--- | :---: |
+| **Template Score** | $0.72 \times \text{F1} + 0.28 \times \text{Precision}$ (projected template vs. white-line mask) | `>= 0.55` |
+| **Median Chamfer Residual** | Median pixel distance from sampled template markings to nearest detected white line | `<= 2.5 px` |
+| **Mean Corner Error (Synthetic)** | Mean Euclidean distance from detected corners to ground-truth corners | `<= 3.0 px` |
+| **Localization Error (Synthetic)** | Mean world-space error across projected players and ball | `<= 20 cm` |
 
-| Metric | Result | Notes |
-| :--- | :---: | :--- |
-| **Synthetic Test Scans** | 17 | Diverse capture, rotation, lighting, and marking edge cases |
-| **Blur Gate Rejection** | 1 / 1 rejected | Laplacian variance threshold `55.0` (16 valid sheets graded) |
-| **Student ID Exact-Match Accuracy** | **100.0%** | 6-digit grid decoding including multi-mark flagging |
-| **Exam Form Accuracy** | **100.0%** | Form versions `A`, `B`, and `C` |
-| **Clean Question Accuracy** | **99.76%** | Across non-ambiguous benchmark items |
-| **Ambiguity Flag Precision** | **1.000** | Zero false alarms on flagged states |
-| **Ambiguity Flag Recall** | **1.000** | Caught all injected edge cases (double, faint, erase, blank) |
-| **Ambiguity Flag F1-Score** | **1.000** | Balanced detection across ambiguity classes |
-| **Psychometric Reliability (KR-20)** | **0.628** | Computed automatically by the item-analysis module |
-| **Average Processing Speed** | **~50.8 ms / valid sheet** | Core per-sheet grading time on valid scans |
+### Quantitative Synthetic Benchmark Results
 
-### Generated Deliverables
+| Metric | FIBA Basketball (`28.0 m × 15.0 m`) | FIFA Futsal (`40.0 m × 20.0 m`) | Target |
+| :--- | :---: | :---: | :---: |
+| **Template Score** | **0.791** | **0.761** | `>= 0.55` |
+| **F1-Score** | `0.772` | `0.688` | — |
+| **Precision** | `0.838` | `0.950` | — |
+| **Recall** | `0.716` | `0.539` | — |
+| **Mean Corner Error (Pre-ICP)** | `2.57 px` | `1.59 px` | `<= 3.0 px` |
+| **Mean Corner Error (Post-ICP-RANSAC)** | **1.63 px** | **1.47 px** | `<= 3.0 px` |
+| **Median Chamfer Residual (Post-ICP)** | **0.00 px** | **0.00 px** | `<= 2.5 px` |
+| **Mean Player/Ball World Error** | **10.0 cm** | **9.9 cm** | `<= 20 cm` |
 
-All runtime outputs are written cleanly inside `omr_workspace/outputs/`:
+* **Sample Tactical Analytics Output (Basketball):**
+  * **Voronoi Space Control:** Team A **`52.9%`** vs. Team B **`47.1%`**
+  * **Spatial Diagnostics:** Convex-hull team spacing (`m²`), zone tags (e.g., `Inside Paint`, `Beyond 3-Point Arc`), and passing-lane status (`OPEN` / `BLOCKED`).
+* **Real-World Testing:** The pipeline also supports custom uploads (such as real campus futsal/court photos at MSA University) with the manual 4-corner sub-pixel line-snap fallback when camera distortion or occlusions hide outer lines.
+
+### Exported Outputs (`outputs/`)
 
 ```text
-omr_workspace/
-└── outputs/
-    ├── grades_summary.csv           # Per-student decoded ID, form, score, and review flags
-    ├── item_analysis.csv            # p-value, Kelley D, r_pb, distractor stats, and KR-20
-    ├── answer_key_example.csv       # Reference multi-form answer key template (A/B/C)
-    ├── item_analysis_dashboard.png  # Summary visualization of scores & item diagnostics
-    ├── omr_grading_outputs.zip      # Complete department bundle (reports, logs, visuals)
-    ├── Printable A4 PDF / PNG       # Blank answer sheet template with nested fiducials
-    ├── Annotated Graded Sheets      # Color-coded verification overlays per student scan
-    ├── Zoomed TA Review Strips      # Cropped evidence strips for flagged ambiguous items
-    └── Audit Logs & Config Snapshot # JSON traceability records for grading reproducibility
+outputs/
+├── 01_line_segmentation_diagnostics.png  # Lab mask, white top-hat, CLAHE & binary mask
+├── 02_hough_and_merging.png              # Raw Hough segments vs. PCA-merged court lines
+├── 03_ar_template_overlay.png            # Reprojected FIBA/FIFA template verification overlay
+├── 04_topdown_orthophoto_vs_vector.png   # Warped orthophoto alongside clean 2D vector pitch
+├── 05_tactical_diagram_final.png         # Final tactical board (players, Voronoi, spacing, lanes)
+└── tactical_report.json                  # Telemetry, metrics, coordinates & analytics summary
 ```
+
+*(All outputs can be bundled into a single ZIP archive directly from Colab for portfolio submission.)*
+
+---
+
+## Tech Stack & Dependencies
+
+* **Environment:** Google Colab (Python 3)
+* **Core Libraries:** `opencv-python` (`cv2`), `numpy`, `matplotlib`, `Pillow` (`PIL`), and standard library `json` (no heavy external frameworks or GPU training required)
 
 ---
 
 ## How to Run
 
-1. Open `Automated_Bubble_Sheet_Exam_Grader.ipynb` in **Google Colab**.
-2. Run the notebook cells sequentially:
-   * **Template Generation:** Generates the printable A4 answer sheet (PDF/PNG) with nested fiducial markers and example multi-form answer key CSV (`answer_key_example.csv`).
-   * **Synthetic Stress-Test Benchmark (Default Demo):** Creates all 17 simulated smartphone scans, runs the full grading and quality-gate pipeline, and prints evaluation metrics and psychometric diagnostics.
-   * **Grading Your Own Sheets:** Upload clear smartphone photos (JPG/PNG) of printed and filled template sheets into the workspace input directory, update `answer_key_example.csv` with your exam's answer keys for Forms A/B/C, and re-run the grading and export cells.
-3. Download `omr_workspace/outputs/omr_grading_outputs.zip` to collect all CSV tables, visual overlays, zoomed TA review strips, item-analysis dashboard charts, and audit logs.
+1. Open **`Sports_Court_Line_Detector_and_Tactical_View_v2.ipynb`** in **Google Colab**.
+2. Choose your sport (**FIBA Basketball** or **FIFA Futsal**) and view mode (**full-court** or **half-court**).
+3. Run the notebook cells sequentially:
+   * **Synthetic Benchmark Mode:** Generates synthetic court scenes, validates corner and world-space projection error against ground truth, and runs the full tactical analytics suite.
+   * **Custom Photo Mode:** Upload a broadcast or smartphone court photo (JPG/PNG). If automatic matching misses an occluded corner, switch to the semi-automatic 4-corner fallback with sub-pixel line snapping.
+4. Use the interactive **`colab_click_points`** canvas to mark **Team A**, **Team B**, and the **Ball**, then click **Done** to generate the final Voronoi control map, spacing hull, passing-lane analysis, and `outputs/tactical_report.json`.
 
 ---
 
 ## Current Limitations & Next Steps
 
-* **Real-World Physical Validation:** Stress-test results above reflect the 17-image synthetic benchmark; the next milestone is capturing and benchmarking **10–20 real printed and hand-filled sheets** across different phones, lighting environments, and printer settings.
-* **Template Coupling:** The current grid geometry targets the project's custom 20-question, 4-option (`A`–`D`) A4 template; supporting arbitrary question counts or 5-option (`A`–`E`) layouts can be added via externalized layout JSON profiles.
-* **Interactive Review Interface:** Exported TA review strips can be wrapped into a lightweight web review UI to resolve flagged bubbles in one click and update `grades_summary.csv` automatically.
+* **Real-World Quantitative Ground Truth:** Benchmark errors above are measured on the synthetic suite; collecting a labeled set of real broadcast and campus photos across varied camera angles and surfaces is the next validation milestone.
+* **Lens Distortion & Curved Fish-Eye Footage:** Extreme wide-angle smartphone or action-cam footage benefits from prior camera intrinsic calibration before homography estimation.
+* **Automated Player Detection:** Extending manual `colab_click_points` marking with optional automated player/ball detection and multi-frame tracking would turn this single-frame tactical tool into a continuous video analytics pipeline.
 
 ---
 
