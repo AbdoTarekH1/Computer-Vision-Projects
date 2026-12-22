@@ -1,57 +1,100 @@
-# Medical Imaging Screening Classifier: Chest X-ray Pneumonia Detection
+<h1 align="center">🩻 Medical Imaging Screening Classifier</h1>
 
-A transfer-learning pipeline that classifies chest X-rays as **NORMAL** or **PNEUMONIA**, built with Python, TensorFlow/Keras
-and OpenCV in Google Colab. The project goes beyond training a classifier: it focuses on **trustworthy evaluation** (leakage-safe
-splits, imbalance-aware metrics, confidence intervals), on **diagnosing why validation results did not carry over to the test set**,
-and on **interpretability** (occlusion maps and Grad-CAM).
+<p align="center">
+  <b>Chest X-ray pneumonia detection with transfer learning, honest evaluation and explainable AI</b>
+</p>
 
-> **Disclaimer:** this is a learning and research project. It is not a medical device, makes no clinical claims, and must not be used for diagnosis.
+<p align="center">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
+  <img alt="TensorFlow" src="https://img.shields.io/badge/TensorFlow%20%2F%20Keras-FF6F00?logo=tensorflow&logoColor=white">
+  <img alt="OpenCV" src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
+  <img alt="Google Colab" src="https://img.shields.io/badge/Google%20Colab-F9AB00?logo=googlecolab&logoColor=white">
+  <img alt="Model" src="https://img.shields.io/badge/Model-MobileNetV2-1F7A6D">
+  <img alt="ROC-AUC" src="https://img.shields.io/badge/Test%20ROC--AUC-0.971-brightgreen">
+  <img alt="Recall" src="https://img.shields.io/badge/Recall-99.2%25-brightgreen">
+  <img alt="Status" src="https://img.shields.io/badge/Status-Complete-blue">
+</p>
 
-## Table of contents
+<table align="center">
+  <tr>
+    <td align="center"><h2>0.971</h2>Test ROC-AUC<br><sub>95% CI 0.958 to 0.982</sub></td>
+    <td align="center"><h2>99.2%</h2>Pneumonia detected<br><sub>387 of 390 cases</sub></td>
+    <td align="center"><h2>71.8%</h2>Normal images cleared<br><sub>168 of 234 images</sub></td>
+    <td align="center"><h2>3</h2>Missed pneumonia cases<br><sub>on 624 test images</sub></td>
+  </tr>
+</table>
 
-1. [Project description](#1-project-description)
-2. [Results](#2-results)
-3. [Methodology](#3-methodology)
-4. [Challenges and how they were handled](#4-challenges-and-how-they-were-handled)
-5. [Extras beyond the project requirements](#5-extras-beyond-the-project-requirements)
-6. [Limitations](#6-limitations)
-7. [Notebook structure](#7-notebook-structure)
-8. [Reproducing the results](#8-reproducing-the-results)
-9. [Possible next steps](#9-possible-next-steps)
-10. [Data source and credits](#10-data-source-and-credits)
+> [!WARNING]
+> This is a learning and research project. It is **not a medical device**, makes no clinical claims, and must not be used for diagnosis.
 
 ---
 
-## 1. Project description
+## ✨ Highlights
 
-**Problem.** Classify medical images into normal vs abnormal, in the style of a screening tool. This project uses chest X-rays
-and the abnormality is pneumonia. Medical data is almost always class-imbalanced, so accuracy alone is misleading and the evaluation
-has to be done carefully.
+- 🧠 **Transfer learning** with MobileNetV2, first with a frozen backbone, then with partial fine-tuning.
+- 🛡️ **Leakage-safe evaluation:** a patient-grouped split built after catching 264 false patient-ID overlaps.
+- ⚖️ **Imbalance-aware reporting:** recall, specificity, precision, balanced accuracy, ROC-AUC, PR-AUC, with bootstrap confidence intervals.
+- 🔬 **An honest negative result:** CLAHE contrast enhancement did *not* help, and validation scores overestimated test performance.
+- 🔍 **Explainability:** occlusion maps and Grad-CAM, including a control experiment that exposed an artifact in the occlusion method.
+- 📈 **Fine-tuning helped on every test metric** (paired bootstrap, all intervals exclude zero).
 
-**Project brief (requirements) and how each was met**
+## 📑 Table of contents
+
+1. [Project description](#-project-description)
+2. [Results](#-results)
+3. [Methodology](#-methodology)
+4. [Challenges and how they were handled](#-challenges-and-how-they-were-handled)
+5. [Extras beyond the project requirements](#-extras-beyond-the-project-requirements)
+6. [Limitations](#-limitations)
+7. [Notebook structure](#-notebook-structure)
+8. [Reproducing the results](#-reproducing-the-results)
+9. [Possible next steps](#-possible-next-steps)
+10. [Data source and credits](#-data-source-and-credits)
+
+---
+
+## 🎯 Project description
+
+**Problem.** Classify medical images as normal or abnormal, in the style of a screening tool. This project uses chest X-rays, and the abnormal
+class is pneumonia. Medical data is almost always class-imbalanced, so accuracy alone is misleading and evaluation has to be done carefully.
+
+**Task definition.** Binary classification with pneumonia as the positive class. In a screening setting the costly error is a **missed
+pneumonia case** (low recall), but too many false alarms (low specificity) make a screening tool impractical, so both are reported.
+
+### Project brief and how each requirement was met
 
 | Requirement | Status | Where |
 |---|---|---|
-| Transfer-learned CNN: frozen pretrained backbone + new head | Done (MobileNetV2, ImageNet weights, 1,281 trainable parameters) | Section 5 |
-| Confusion matrix and precision / recall reporting, given class imbalance | Done (plus specificity, F1, balanced accuracy, ROC-AUC, PR-AUC) | Sections 6, 7, 10 |
-| Optional: occlusion-map interpretability | Done (plus Grad-CAM, see Section 5 of this README) | Section 9 |
-| Public medical-imaging dataset | Kaggle Chest X-Ray Images (Pneumonia), 5,856 images | Section 1 |
-| Stretch goal: results stratified by a second variable | Done: results split by pneumonia subtype (bacterial vs viral) | Section 10 |
+| Transfer-learned CNN: frozen pretrained backbone + new head | ✅ MobileNetV2, ImageNet weights, 1,281 trainable parameters | Section 5 |
+| Confusion matrix and precision / recall reporting, given class imbalance | ✅ Plus specificity, F1, balanced accuracy, ROC-AUC, PR-AUC | Sections 6, 7, 10 |
+| Optional: occlusion-map interpretability | ✅ Plus Grad-CAM | Section 9 |
+| Public medical-imaging dataset | ✅ Kaggle Chest X-Ray Images (Pneumonia), 5,856 images | Section 1 |
+| Stretch goal: results stratified by a second variable | ✅ Results split by pneumonia subtype (bacterial vs viral) | Section 10 |
 
-**Task definition.** Binary classification, positive class = pneumonia. In a screening setting the costly error is a **missed pneumonia case**
-(low recall), but too many false alarms (low specificity) make a screening tool impractical, so both are reported.
+### Pipeline at a glance
+
+```mermaid
+flowchart LR
+    A["Kaggle chest X-ray data"] --> B["Patient-grouped split"]
+    B --> C["OpenCV preprocessing<br/>grayscale, resize, CLAHE"]
+    C --> D["tf.data pipeline<br/>+ augmentation"]
+    D --> E["Frozen MobileNetV2<br/>+ new head"]
+    E --> F["Partial fine-tuning"]
+    F --> G["Threshold chosen<br/>on validation"]
+    G --> H["Test evaluation<br/>+ bootstrap CIs"]
+    H --> I["Occlusion maps<br/>+ Grad-CAM"]
+```
 
 ---
 
-## 2. Results
+## 📊 Results
 
 Everything below is on the **official held-out test set** (624 images: 234 normal, 390 pneumonia). Decision thresholds were chosen on the
 **validation** set only (Youden's J), so the test set is used for reporting.
 
-### Headline
-
-The primary model (fine-tuned MobileNetV2, raw images) reaches **ROC-AUC 0.971 (95% CI 0.958 to 0.982)**, detects **99.2%** of pneumonia
-cases (recall) and correctly clears **71.8%** of normal images (specificity): 3 missed pneumonia cases and 66 false alarms.
+<p align="center">
+  <img src="figures/model_comparison.png" alt="Model comparison on the test set" width="85%">
+</p>
 
 ### Model comparison (test set)
 
@@ -61,7 +104,7 @@ cases (recall) and correctly clears **71.8%** of normal images (specificity): 3 
 | Frozen backbone, CLAHE images | 0.759 | 0.969 | 0.585 | 0.796 | 0.777 | 0.929 (0.908 to 0.948) | 0.954 | 12 / 97 |
 | **Fine-tuned, raw images (primary)** | 0.652 | **0.992** | **0.718** | **0.854** | **0.855** | **0.971 (0.958 to 0.982)** | **0.981** | **3 / 66** |
 
-Paired bootstrap on the test set (2,000 resamples):
+**Paired bootstrap on the test set (2,000 resamples)**
 
 | Comparison | Difference | 95% CI |
 |---|---|---|
@@ -82,15 +125,16 @@ Fraction of test images classified correctly (specificity for normal, recall for
 
 The weak class is **normal**, not a particular type of pneumonia.
 
-### Validation vs test: the main finding
+### The main finding: validation overestimates test performance
 
-| Fine-tuned model | ROC-AUC | Recall | Specificity |
-|---|---|---|---|
-| Validation (993 images) | 0.994 | 0.952 | 0.974 |
-| Test (624 images) | 0.971 | 0.992 | 0.718 |
+<p align="center">
+  <img src="figures/validation_vs_test.png" alt="Validation versus test performance" width="85%">
+</p>
 
-Validation scores greatly overestimate how the model behaves on the official test set, mostly through false alarms on normal images.
-No threshold chosen on validation closes this gap, and the cause is not established (see Challenges and Limitations).
+> [!IMPORTANT]
+> Validation scores greatly overestimate how the model behaves on the official test set, mostly through false alarms on normal images
+> (fine-tuned model: specificity 0.974 on validation vs 0.718 on test). The patient-grouped split rules out patient leakage and no
+> threshold chosen on validation closes the gap. The cause is **not established**.
 
 ### Key findings
 
@@ -100,9 +144,15 @@ No threshold chosen on validation closes this gap, and the cause is not establis
 - **Interpretability.** Grad-CAM shows pneumonia-supporting contribution mainly over the lung fields and lower chest, and normal evidence
   over the lungs in true negatives. False positives show the same kind of evidence as true positives, only weaker.
 
+<!--
+Optional: add more figures from the notebook, saved with plt.savefig("figures/<name>.png", dpi=150), for example:
+<p align="center"><img src="figures/confusion_roc_pr.png" width="95%" alt="Confusion matrix, ROC and PR curves"></p>
+<p align="center"><img src="figures/gradcam.png" width="95%" alt="Grad-CAM examples"></p>
+-->
+
 ---
 
-## 3. Methodology
+## 🧪 Methodology
 
 1. **Data and EDA.** 5,856 images (official split: 5,216 train, 16 val, 624 test). Pneumonia images are labelled bacterial or viral in the file
    name. The train set is 74% pneumonia, the test set 62.5%. Normal images are larger on average than pneumonia images, and some images
@@ -125,41 +175,41 @@ No threshold chosen on validation closes this gap, and the cause is not establis
 
 ---
 
-## 4. Challenges and how they were handled
+## 🧗 Challenges and how they were handled
 
 | Challenge | How it was handled |
 |---|---|
-| **Class imbalance** (74% pneumonia in train): an always-pneumonia classifier already scores ~74% accuracy | Class weights from the training set; reporting recall, specificity, precision, balanced accuracy and PR-AUC instead of accuracy alone |
-| **The official validation set was unusable** (16 images, no viral cases) | Pooled official train and val and built a new 993-image validation set containing all three subtypes |
-| **Risk of patient leakage** (several images per patient) | Inferred patient IDs from file names and split by patient. The first ID rule produced 264 false train/test overlaps (for example `IM-0117` vs `NORMAL2-IM-0117`); the refined rule (series for normal files, subtype for pneumonia files) gave 4,097 unique IDs and zero overlap between train, validation and test. Remaining uncertainty is documented as a limitation |
-| **Systematic differences between classes** (image size, side markers, text labels) | Resized everything to one size, avoided horizontal flips, documented the risk, and used interpretability to look for shortcuts |
-| **Validation did not predict test performance** (specificity 0.955 on validation vs 0.645 on test for the frozen model) | Diagnosed in steps: ruled out patient leakage, tested validation-chosen thresholds (the gap persisted), plotted score distributions (normal test images scatter towards high scores), inspected the most confident false positives, then tried partial fine-tuning, which narrowed the gap. The cause is reported as **not established** rather than guessed |
-| **CLAHE looked promising but did not help** | Ran a controlled ablation (identical settings) and reported the result honestly: no benefit on validation ranking, worse on test. Raw images were kept |
-| **Small test set, noisy comparisons** | Bootstrap confidence intervals and **paired** bootstrap comparisons between models, so small differences are not over-claimed |
-| **Occlusion maps misled at first**: probability saturates for confident predictions, and colours were not comparable between images | Switched to logit-space maps on a shared, signed colour scale, and verified that the reconstructed logit matches the model's probability |
-| **A flat-gray occlusion patch itself inflated the pneumonia score** | A control experiment (hiding whole image bands) showed every band raises the score, so occlusion's "top-band" importance was an artifact. Grad-CAM, which has no patch, was added as a cross-check and disagreed with occlusion on exactly that point |
-| **Practical constraints on Colab** (secrets, session length, repeatedly re-reading 5,856 large JPEGs) | Kaggle token entered through `getpass` (never stored in the notebook); images preprocessed once and cached as arrays (~588 MB); model checkpoints saved during training; fixed random seeds |
+| ⚖️ **Class imbalance** (74% pneumonia in train): an always-pneumonia classifier already scores ~74% accuracy | Class weights from the training set; reporting recall, specificity, precision, balanced accuracy and PR-AUC instead of accuracy alone |
+| 🗂️ **The official validation set was unusable** (16 images, no viral cases) | Pooled official train and val and built a new 993-image validation set containing all three subtypes |
+| 🔒 **Risk of patient leakage** (several images per patient) | Inferred patient IDs from file names and split by patient. The first ID rule produced 264 false train/test overlaps (for example `IM-0117` vs `NORMAL2-IM-0117`); the refined rule (series for normal files, subtype for pneumonia files) gave 4,097 unique IDs and zero overlap between train, validation and test. Remaining uncertainty is documented as a limitation |
+| 🧩 **Systematic differences between classes** (image size, side markers, text labels) | Resized everything to one size, avoided horizontal flips, documented the risk, and used interpretability to look for shortcuts |
+| 📉 **Validation did not predict test performance** (specificity 0.955 on validation vs 0.645 on test for the frozen model) | Diagnosed in steps: ruled out patient leakage, tested validation-chosen thresholds (the gap persisted), plotted score distributions (normal test images scatter towards high scores), inspected the most confident false positives, then tried partial fine-tuning, which narrowed the gap. The cause is reported as **not established** rather than guessed |
+| 🎛️ **CLAHE looked promising but did not help** | Ran a controlled ablation (identical settings) and reported the result honestly: no benefit on validation ranking, worse on test. Raw images were kept |
+| 🎲 **Small test set, noisy comparisons** | Bootstrap confidence intervals and **paired** bootstrap comparisons between models, so small differences are not over-claimed |
+| 🌫️ **Occlusion maps misled at first**: probability saturates for confident predictions, and colours were not comparable between images | Switched to logit-space maps on a shared, signed colour scale, and verified that the reconstructed logit matches the model's probability |
+| 🩹 **A flat-gray occlusion patch itself inflated the pneumonia score** | A control experiment (hiding whole image bands) showed every band raises the score, so occlusion's "top-band" importance was an artifact. Grad-CAM, which has no patch, was added as a cross-check and disagreed with occlusion on exactly that point |
+| 💻 **Practical constraints on Colab** (secrets, session length, repeatedly re-reading 5,856 large JPEGs) | Kaggle token entered through `getpass` (never stored in the notebook); images preprocessed once and cached as arrays (~588 MB); model checkpoints saved during training; fixed random seeds |
 
 ---
 
-## 5. Extras beyond the project requirements
+## 🚀 Extras beyond the project requirements
 
 Things built that the original brief did not ask for:
 
-- **Patient-grouped re-split with a leakage audit**, including diagnosing and fixing the false patient-ID collisions.
-- **A new validation set** with all three subtypes, replacing the 16-image official one.
-- **CLAHE ablation** (contrast enhancement vs raw images) under identical training settings.
-- **Threshold tuning on validation** with two rules (Youden's J and recall >= 0.95), plus score-distribution plots to diagnose the validation-to-test shift.
-- **Bootstrap confidence intervals and paired model comparisons** on the test set.
-- **Error analysis** of the most confident false positives.
-- **Partial fine-tuning** of the top 30 backbone layers (the brief specified a frozen backbone), compared against the frozen baseline in a one-time test evaluation.
-- **Grad-CAM** in addition to occlusion maps, plus a **control experiment** exposing the flat-fill artifact of occlusion.
-- **Per-subtype (bacterial / viral) analysis** (this was the brief's stretch goal, completed).
-- **Documentation:** a Result cell after every notebook step and this README with limitations stated openly.
+- 🛡️ **Patient-grouped re-split with a leakage audit**, including diagnosing and fixing the false patient-ID collisions.
+- 🗂️ **A new validation set** with all three subtypes, replacing the 16-image official one.
+- 🎛️ **CLAHE ablation** (contrast enhancement vs raw images) under identical training settings.
+- 🎚️ **Threshold tuning on validation** with two rules (Youden's J and recall >= 0.95), plus score-distribution plots to diagnose the validation-to-test shift.
+- 📏 **Bootstrap confidence intervals and paired model comparisons** on the test set.
+- 🔎 **Error analysis** of the most confident false positives.
+- 🔧 **Partial fine-tuning** of the top 30 backbone layers (the brief specified a frozen backbone), compared against the frozen baseline in a one-time test evaluation.
+- 🔥 **Grad-CAM** in addition to occlusion maps, plus a **control experiment** exposing the flat-fill artifact of occlusion.
+- 🧬 **Per-subtype (bacterial / viral) analysis** (the brief's stretch goal, completed).
+- 📝 **Documentation:** a Result cell after every notebook step and this README with limitations stated openly.
 
 ---
 
-## 6. Limitations
+## ⚠️ Limitations
 
 - Patient IDs are inferred from file names, so some patient overlap cannot be fully excluded.
 - The cause of the validation-to-test gap (distribution shift, acquisition differences, label noise or something else) is **not established**.
@@ -172,7 +222,10 @@ Things built that the original brief did not ask for:
 
 ---
 
-## 7. Notebook structure
+## 🗒️ Notebook structure
+
+<details>
+<summary><b>Click to expand the section map</b></summary>
 
 | Section | Content |
 |---|---|
@@ -188,9 +241,11 @@ Things built that the original brief did not ask for:
 | 9 | Interpretability: occlusion maps and Grad-CAM |
 | 10 | Stratified analysis (subtypes), bootstrap confidence intervals and conclusions |
 
+</details>
+
 ---
 
-## 8. Reproducing the results
+## 🔁 Reproducing the results
 
 1. Open the notebook in Google Colab and select a **T4 GPU** (Runtime, then Change runtime type).
 2. Create a Kaggle API token and paste it when `getpass` asks (it is not saved in the notebook).
@@ -200,7 +255,7 @@ Things built that the original brief did not ask for:
 
 ---
 
-## 9. Possible next steps
+## 🔭 Possible next steps
 
 - Test the fine-tuned model on an **external chest X-ray dataset** to measure the distribution shift directly.
 - Repeat training with several seeds, and with CLAHE after fine-tuning.
@@ -209,8 +264,10 @@ Things built that the original brief did not ask for:
 
 ---
 
-## 10. Data source and credits
+## 🙏 Data source and credits
 
 Dataset: *Chest X-Ray Images (Pneumonia)*, hosted on Kaggle by Paul Timothy Mooney
 (`paultimothymooney/chest-xray-pneumonia`), based on data published by Kermany et al. (2018). Please check the dataset page for its license and
 citation terms before redistributing any images or results derived from it.
+
+<p align="center"><sub>Built with Python, TensorFlow/Keras and OpenCV in Google Colab.</sub></p>
