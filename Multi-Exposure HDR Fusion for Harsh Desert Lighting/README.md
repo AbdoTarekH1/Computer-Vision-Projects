@@ -1,96 +1,142 @@
-# Multi-Exposure HDR Fusion for Harsh Desert Lighting
+<div align="center">
 
-## Project Description
+# 🏜️ HDR Fusion for Harsh Desert Lighting
 
-Outdoor Egyptian scenes often combine blinding sun and deep shadow in one frame. A single 8-bit photo cannot hold both: the sky clips to white or the shadows turn black.
+### Recovering detail from blinding sun and deep shadow in a single scene
 
-This project merges a bracket of 3–5 exposures into one High Dynamic Range (HDR) radiance map, then tone-maps it back to a displayable 8-bit image. It is built with **Python** and **OpenCV** in **Google Colab**.
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)
+![OpenCV](https://img.shields.io/badge/OpenCV-Computer%20Vision-5C3EE8?logo=opencv&logoColor=white)
+![Colab](https://img.shields.io/badge/Google%20Colab-Ready-F9AB00?logo=googlecolab&logoColor=white)
 
+![Single exposure compared with HDR fusion](results/before_after.jpg)
+
+*Simulated desert scene: one exposure (left) and our HDR fusion (right)*
+
+[Overview](#-overview) • [Features](#-beyond-the-requirements) • [Results](#-results) • [Challenges](#-challenges-and-solutions) • [Run it](#-quick-start)
+
+</div>
+
+---
+
+## 📌 Overview
+
+Outdoor Egyptian scenes often put bright sun and deep shadow in the same frame. One photo cannot keep both: the sky turns white or the shadows turn black.
+
+This project combines **3–5 exposures** into one High Dynamic Range radiance map, then tone-maps it into an image any screen can show.
+
+```mermaid
+flowchart LR
+    A[Exposure bracket] --> B[Align] --> C[Remove ghosts] --> D[Linearize] --> E[Weighted merge] --> F[Tone-map] --> G[Evaluate]
 ```
-capture bracket → align → detect ghosts → linearize → weighted merge → tone-map → evaluate
-```
 
-## Beyond the Requirements
+### The input: one scene, five exposures
 
-The brief asked for linearization, a weighted merge and tone mapping, with ghost removal as a stretch goal. Ghost removal is implemented, and these were added:
+![Five exposures from dark to bright](results/bracket.jpg)
 
-| Addition | Purpose |
+## ✨ Beyond the Requirements
+
+| Addition | What it does |
 |---|---|
-| Exposure-compensated ECC alignment | Corrects shift and rotation in handheld shots |
-| Debevec camera response estimation | Compared against the standard sRGB curve |
-| Noise-aware weighting experiment | Compared against a plain hat weight |
-| Global Reinhard and local bilateral tone mappers | Written for this project |
-| Drago, Mantiuk and Mertens comparison | OpenCV methods as references |
-| Quantitative evaluation | Clipping, entropy, local contrast and radiance error |
-| Synthetic desert scene | Provides a known ground truth for testing |
-| EXIF reading | Takes shutter time and ISO from the photos |
+| 🎯 **Perspective alignment** | Corrects shift, rotation and perspective from handheld shooting |
+| 👻 **Improved ghost removal** | Predicts what each pixel should look like and rejects moving content |
+| 📷 **RAW input** | Accepts linear 16-bit sensor data such as DNG |
+| 📈 **Camera response estimation** | Debevec calibration compared with the sRGB curve |
+| ⚖️ **Noise-aware weighting** | Compared with a plain hat weight |
+| 🎨 **Custom tone mappers** | Global Reinhard and local bilateral, compared with Drago, Mantiuk and Mertens |
+| 🧪 **Ground-truth testing** | A synthetic desert scene to measure accuracy |
+| 🗂️ **Multi-scene processing** | Runs every scene folder and reports a table |
+| 🇪🇬 **Egyptian photo test** | Builds simulated brackets from real Wikimedia Commons photos |
 
-## Challenges and How I Faced Them
+## 📊 Results
 
-**1. Alignment failed on very bright and very dark frames.**
-OpenCV's `AlignMTB` reported shifts of up to 63 pixels on a scene where the camera had not moved. I replaced it with ECC alignment: the darker frame is first scaled to simulate the brighter exposure, then the two are aligned. On the synthetic bracket the estimated shifts stayed below 1 pixel, and it also reduced the error on frames that I deliberately shifted and rotated.
+> Measured on the **synthetic scene**: 5 exposures from 1/1000 s to 1/4 s, with a walking person.
 
-**2. A moving person left ghosts in the merged image.**
-I compared each frame's radiance with the middle exposure and excluded pixels that disagreed strongly. Error in the moving region fell from 1.13 to 0.08 stops. Faint traces are still visible.
+### Ghost removal
 
-**3. Noise-aware weighting made results worse.**
-Giving longer exposures more weight should reduce noise in theory, but the error rose from 0.10 to 0.17 stops. I kept the plain hat weight as the default. The exact cause has not been tested.
+![Ghost removal comparison](results/ghost_removal.jpg)
 
-**4. Camera response estimation was less accurate than the sRGB formula.**
-Debevec gave 0.75 stops of error against 0.10 for sRGB. The simulated camera uses exactly the sRGB curve, which favours the formula, so this needs to be tested again on real photos.
+| Method | Error, all pixels | Error, moving region |
+|---|:---:|:---:|
+| No ghost removal | 0.27 | 0.92 |
+| Basic ghost removal | 0.10 | 0.09 |
+| Improved ghost removal (default) | 0.10 | 0.07 |
+| **Improved + noise-aware weighting** | **0.08** | **0.03** |
+| Improved + Debevec response | 0.75 | 0.94 |
 
-**5. OpenCV could not draw text on the floating-point scene.**
-In OpenCV 5.0, `putText` required an 8-bit image. I drew the text on an 8-bit mask and used the mask to set the radiance values.
+*Error is measured in stops against the true radiance. Lower is better.*
 
-## Results
+### Tone mapping
 
-These results come from the **synthetic scene** (5 exposures from 1/1000 s to 1/4 s, with a walking person). Results on real photos are not included yet.
-
-### Radiance error against ground truth
-
-Lower is better. Values are in stops.
-
-| Method | All pixels | Moving region |
-|---|---|---|
-| sRGB, no ghost removal | 0.27 | 1.13 |
-| **sRGB with ghost removal** | **0.10** | **0.08** |
-| sRGB, ghost removal, noise-aware weight | 0.17 | 0.41 |
-| Debevec with ghost removal | 0.75 | 0.97 |
-
-### Image quality
+![Comparison of tone mapping methods](results/tone_mappers.jpg)
 
 | Image | Crushed % | Blown % | Entropy | Local contrast |
-|---|---|---|---|---|
+|---|:---:|:---:|:---:|:---:|
 | Middle exposure | 0.00 | 41.55 | 3.86 | 6.06 |
-| Reinhard (ours) | 4.88 | 0.81 | 5.25 | 3.90 |
-| Local bilateral (ours) | 0.00 | 7.48 | 6.00 | 5.99 |
-| Drago | 0.00 | 0.00 | 5.31 | 4.00 |
-| Mantiuk | 0.00 | 0.81 | 5.09 | 3.04 |
+| Reinhard (ours) | 4.88 | 0.81 | 5.27 | 3.90 |
+| Local bilateral (ours) | 0.00 | 7.48 | 5.99 | 5.98 |
+| Drago | 0.00 | 0.00 | 5.29 | 3.99 |
+| Mantiuk | 0.00 | 0.81 | 5.06 | 3.03 |
 | Mertens fusion | 5.26 | 0.01 | 6.28 | 5.51 |
 
-- Every fused output lost far less highlight detail than the middle exposure.
-- The local bilateral operator kept contrast and shadow detail, but left a light halo around the building.
-- Global operators protected highlights but looked flatter.
-- No method was best on every measure.
+**Takeaways**
+- Blown highlights fell from about 42% to between 0% and 7.5%.
+- Local bilateral keeps shadow detail and contrast, with a light halo around the building.
+- No single method wins every measure.
 
-![Before and after](results/before_after.jpg)
+## 🧗 Challenges and Solutions
 
-## Limitations
+| Challenge | How I faced it | Outcome |
+|---|---|---|
+| OpenCV's `AlignMTB` reported shifts of up to 63 px on a still camera | Switched to ECC, after scaling the darker frame to match the brighter one | Shifts below 1 px |
+| Unrestricted perspective alignment warped a static scene | Accepted it only when it scores better and stays close to the simpler result | False warps removed |
+| The first ghost method skipped very dark and clipped pixels | Predicted a valid value range for every frame | Moving-region error 0.09 → 0.07 |
+| Noise-aware weighting first performed worse | Retested it after improving the ghost masks | 0.08 vs 0.10 for the plain weight |
+| Debevec calibration was less accurate than sRGB | Kept sRGB as default; the simulated camera is exactly sRGB, which favours it | Needs real-photo testing |
+| OpenCV 5.0 could not draw text on a float image | Drew on an 8-bit mask first | Solved |
 
-- Alignment does not correct perspective or parallax.
-- Motion cannot be detected where the reference frame is clipped.
-- Synthetic results do not guarantee the same performance on real scenes.
-
-## How to Run
+## 🚀 Quick Start
 
 1. Open `10_HDR_Fusion_Desert_Lighting.ipynb` in Google Colab.
-2. For the demo, keep `USE_SYNTHETIC = True` and choose **Runtime → Run all**.
-3. For your own photos, set `USE_SYNTHETIC = False`, run all cells and upload 3–5 JPEG exposures.
+2. Choose a `DATA_SOURCE`:
 
-Capture tips: use a tripod if possible, lock ISO, focus and white balance, and change only the shutter speed.
+| Value | Input |
+|---|---|
+| `"synthetic"` | Simulated desert scene (default) |
+| `"memorial"` | Debevec's memorial church benchmark, via OpenCV |
+| `"own"` | A zip with one folder of JPEG or RAW exposures per scene |
 
-## Future Work
+3. Select **Runtime → Run all**.
 
-- Test on self-captured Egyptian outdoor scenes
-- Add perspective alignment and RAW input
-- Improve ghost removal
+**Capture tips:** keep the phone steady, lock ISO, focus and white balance, and change only the shutter speed.
+
+## 📁 Project Structure
+
+```
+├── 10_HDR_Fusion_Desert_Lighting.ipynb
+├── README.md
+└── results/
+```
+
+## ⚠️ Limitations
+
+- The results above come from a simulated scene, not from captured photos.
+- Alignment cannot correct parallax.
+- Motion can be missed where the reference frame is clipped or black.
+- RAW input was tested only with simulated linear data.
+
+## 🔭 Roadmap
+
+- [x] Perspective alignment
+- [x] RAW input support
+- [x] Improved ghost removal
+- [ ] Report results on Egyptian outdoor photos
+- [ ] Capture my own Egyptian exposure brackets
+- [ ] Local alignment for parallax
+
+---
+
+<div align="center">
+
+⭐ **If you find this project useful, consider giving it a star.**
+
+</div>
