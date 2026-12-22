@@ -1,116 +1,96 @@
-# ☀️ Multi-Exposure HDR Fusion for Harsh Desert Lighting
+# Multi-Exposure HDR Fusion for Harsh Desert Lighting
 
-> **Computer Vision Portfolio Project · Python · OpenCV · NumPy · Google Colab**  
-> **Difficulty:** Tier 2 (Solo-Friendly, ~3 Weeks) · **Stretch Goal:** Reference-Based Ghost Removal ✅
+## Project Description
 
+Outdoor Egyptian scenes often combine blinding sun and deep shadow in one frame. A single 8-bit photo cannot hold both: the sky clips to white or the shadows turn black.
 
-## 1. Project Overview
+This project merges a bracket of 3–5 exposures into one High Dynamic Range (HDR) radiance map, then tone-maps it back to a displayable 8-bit image. It is built with **Python** and **OpenCV** in **Google Colab**.
 
-Outdoor Egyptian scenes — sunlit limestone courtyards, desert horizons, temple colonnades, and narrow shaded archways at noon — frequently span **12–15+ EV stops** of brightness in a single glance. Standard 8-bit smartphone cameras can only capture **~8–9 EV stops**, forcing a single photo to either **blow out the blinding sun and sky into pure white** or **crush shaded interiors into noisy pitch black**.
-
-This project implements a complete, explainable, classical **High Dynamic Range (HDR) imaging pipeline** in Google Colab (`Multi_Exposure_HDR_Desert_Lighting.ipynb`). Given a 3–5 frame exposure bracket (`.JPG`, `.PNG`, or iPhone `.HEIC`), it aligns frames across massive brightness gaps, recovers the camera's true response function, merges linear log-irradiance with zero-weight saturation guards, removes moving ghosts between exposures, and tone-maps the floating-point scene radiance back into a crisp, displayable 8-bit image.
-
-### End-to-End Pipeline
-
-```text
-3–5 Exposure Bracket (.JPG / .PNG / .HEIC)
-   └─► EXIF Effective Exposure Extraction  (t_eff = t · ISO / N²)  + Auto-EV Sorting
-          └─► Exposure-Invariant Alignment (AlignMTB) + Overlap Border Auto-Crop
-                 └─► Linearization (Debevec-Malik CRF / Robertson / IEC sRGB / Gamma 2.2)
-                        └─► Weighted Log-Radiance Merge (Hat/Gaussian + Zero-Weight Guard)
-                               └─► [Stretch Goal] Reference-Based Deghosting (Soft Masks)
-                                      └─► Tone Mapping (Durand Bilateral / Drago / Reinhard / Mantiuk / Mertens)
-                                             └─► Optional Desert Polish (LAB-CLAHE + Soft WB) & Evaluation
+```
+capture bracket → align → detect ghosts → linearize → weighted merge → tone-map → evaluate
 ```
 
----
+## Beyond the Requirements
 
-## 2. Key Challenges & How I Solved Them
+The brief asked for linearization, a weighted merge and tone mapping, with ghost removal as a stretch goal. Ghost removal is implemented, and these were added:
 
-| Challenge | Why Standard Approaches Fail | Solution Implemented |
-| :--- | :--- | :--- |
-| **Extreme brightness gaps break alignment** | Standard feature matchers (ORB/SIFT) struggle when matching a `-3 EV` shot against a `+3 EV` shot because pixel intensities and gradients shift dramatically. | Used **Greg Ward's Median Threshold Bitmap (`cv2.createAlignMTB`)** via explicit `calculateShift()` + `shiftMat()` calls, verified with before/after Canny **Edge-IoU**. |
-| **Black borders after shift correction** | Shifted frames leave invalid/replicated padding strips along edges that corrupt CRF calibration, histograms, and local tone mapping. | Computed the exact **common valid-overlap bounding box** across all aligned frames and automatically cropped every frame to that region. |
-| **Unpredictable EXIF & smartphone formats** | `cv2.imread()` silently fails on iPhone `.HEIC` files, ignores EXIF rotation, and simple shutter-speed sorting breaks if auto-ISO or aperture drifts (or if messaging apps strip EXIF). | Integrated `pillow-heif` + `ImageOps.exif_transpose()`, parsed `IFD.Exif (0x8769)` for effective exposure $t_{\text{eff}} = \frac{t \cdot \text{ISO}}{N^2}$, and added a **median linearized luminance fallback**. |
-| **`NaN` / `Inf` holes in clipped regions** | Pixels clipped at `0` (deep shadow) or `255` (blinding sun core) in *every* frame receive zero merge weight, causing division-by-zero holes in naive HDR math. | Added a **zero-weight saturation recovery guard** that anchors all-clipped highlights/shadows to valid percentile/exposure bounds (`0 NaNs` across `3,739` guarded pixels). |
-| **Moving subjects create translucent "ghosts"** | Pedestrians, birds, or swaying palms shift positions across frames; naive HDR merging superimposes semi-transparent copies. | Built a **reference-based photometric deghosting module** in $\log_2$ EV space with `3×3` Gaussian pre-blur, **global median EV bias removal** (eliminating static false positives), morphological cleanup (`OPEN → CLOSE → DILATE`), and Gaussian feathering for seamless blending. |
-| **Flat or halo-prone tone mapping** | Simple global gamma crushes shadows, while aggressive local filters produce unnatural halos around high-contrast desert silhouettes. | Implemented **Durand & Dorsey (2002) Fast Bilateral Log-Luminance Decomposition** from scratch in pure OpenCV (`cv2.bilateralFilter`), compressing only the illumination base layer while preserving full texture detail. |
+| Addition | Purpose |
+|---|---|
+| Exposure-compensated ECC alignment | Corrects shift and rotation in handheld shots |
+| Debevec camera response estimation | Compared against the standard sRGB curve |
+| Noise-aware weighting experiment | Compared against a plain hat weight |
+| Global Reinhard and local bilateral tone mappers | Written for this project |
+| Drago, Mantiuk and Mertens comparison | OpenCV methods as references |
+| Quantitative evaluation | Clipping, entropy, local contrast and radiance error |
+| Synthetic desert scene | Provides a known ground truth for testing |
+| EXIF reading | Takes shutter time and ISO from the photos |
 
----
+## Challenges and How I Faced Them
 
-## 3. Extra Improvements Built Beyond Base Requirements
+**1. Alignment failed on very bright and very dark frames.**
+OpenCV's `AlignMTB` reported shifts of up to 63 pixels on a scene where the camera had not moved. I replaced it with ECC alignment: the darker frame is first scaled to simulate the brighter exposure, then the two are aligned. On the synthetic bracket the estimated shifts stayed below 1 pixel, and it also reduced the error on frames that I deliberately shifted and rotated.
 
-Beyond the core project specification (capture bracket → linearize → merge → tone-map + simple ghost removal), I added several engineering and portfolio upgrades:
+**2. A moving person left ghosts in the merged image.**
+I compared each frame's radiance with the middle exposure and excluded pixels that disagreed strongly. Error in the moving region fell from 1.13 to 0.08 stops. Faint traces are still visible.
 
-1. **Built-in ~15 EV Synthetic Harsh-Desert Benchmark:** If fewer than 3 real images are uploaded in `input_brackets/`, the notebook automatically synthesizes a physically grounded Egyptian desert scene (blazing solar disk + Mie halo, pyramids with masonry texture, rippled dunes, deeply shadowed archway hiding a carved door/lantern/mosaic, handheld translation jitter, and a moving traveler + falcon) so the entire pipeline is reproducible in one click.
-2. **From-Scratch Vectorized Debevec Merge & Weighting Comparison:** Implemented the log-irradiance merge directly in NumPy (supporting both **Hat** and **Gaussian** weights), cross-checked against `cv2.createMergeDebevec()` and benchmarked against **Mertens Exposure Fusion** (`cv2.createMergeMertens`).
-3. **4 Linearization Modes with Automatic Safety Fallback:** Supports **Debevec-Malik CRF recovery**, **Robertson iterative CRF**, exact piecewise **IEC 61966-2-1 sRGB EOTF**, and **Gamma 2.2** — with a monotonicity check that automatically falls back to sRGB if a real bracket is too noisy.
-4. **Pure-OpenCV Durand Bilateral Tone Mapper + 5-Way Benchmark:** Compares **Naive Global Gamma**, **Drago**, **Reinhard**, **Mantiuk**, **Durand Bilateral (Ours)**, and **Mertens Fusion** side by side without requiring `opencv-contrib`.
-5. **Desert-Safe Post-Processing Toggles:** Optional gentle **LAB-space `L`-channel CLAHE** (lifts limestone/shadow micro-contrast without distorting sand/sky hues) and soft **50%-blended Gray-World White Balance**.
-6. **Genuine 32-bit Radiance `.hdr` Export:** Saves `desert_scene.hdr` in RGBE format, openable in Photoshop, Lightroom, Blender, or Photomatix.
-7. **Automated Portfolio Asset Bundle (`hdr_portfolio_outputs.zip`):** Exports the 50/50 split hero banner, zoomed highlight/shadow detail crops, alignment Edge-IoU proof, CRF plots, $\log_2$ EV heatmap, parameter-sensitivity sweep, and `metrics_summary.csv`.
+**3. Noise-aware weighting made results worse.**
+Giving longer exposures more weight should reduce noise in theory, but the error rose from 0.10 to 0.17 stops. I kept the plain hat weight as the default. The exact cause has not been tested.
 
----
+**4. Camera response estimation was less accurate than the sRGB formula.**
+Debevec gave 0.75 stops of error against 0.10 for sRGB. The simulated camera uses exactly the sRGB curve, which favours the formula, so this needs to be tested again on real photos.
 
-## 4. Results (Verified Benchmark Run)
+**5. OpenCV could not draw text on the floating-point scene.**
+In OpenCV 5.0, `putText` required an 8-bit image. I drew the text on an 8-bit mask and used the mask to set the radiance values.
 
-Results below were verified end to end on the built-in synthetic ~15 EV harsh Egyptian desert benchmark (OpenCV `4.9.0`, Python `3.10`).
+## Results
 
-### Pipeline Verification Highlights
-* **Dynamic Range Recovered:** `14.40 EV` ground truth → **`13.89 EV` recovered** (`0.2%–99.8%`, **`15,148:1` luminance ratio**; `14.09 EV` at `0.1%–99.9%`).
-* **Alignment (`AlignMTB`):** Worst-case shifted frame Edge-IoU improved from **`0.049` → `0.447`** (crisp structural overlap).
-* **CRF Calibration:** `0/255` non-monotonic steps recovered.
-* **Deghosting Static-Scene Sanity Check:** **`[0.0%, 0.0%, 0.0%, 0.0%, 0.0%]`** false positives across all 5 frames.
-* **Zero-Weight Saturation Guard:** `0 NaNs` across `3,739` all-clipped sun/crevice pixels.
+These results come from the **synthetic scene** (5 exposures from 1/1000 s to 1/4 s, with a walking person). Results on real photos are not included yet.
 
-### Quantitative Comparison Table
+### Radiance error against ground truth
 
-| Method | Entropy (bits) | Dark Clip % (≤10) | Bright Clip % (≥245) | Shadow Grad | Highlight Grad | Colorfulness |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Single -3.0 EV (Ref) | 6.71 | 22.67 | 0.34 | 14.18 | 20.65 | 15.1 |
-| Single +3.0 EV | 3.87 | 0.00 | 56.02 | 21.60 | 12.62 | 18.3 |
-| HDR Naive Gamma | 6.40 | 28.08 | 0.49 | 6.97 | 29.34 | 26.7 |
-| HDR Drago | 6.66 | 2.05 | 0.00 | 17.09 | 20.30 | 42.3 |
-| HDR Reinhard | 6.63 | 8.38 | 0.37 | 12.67 | 23.30 | 26.8 |
-| HDR Mantiuk | 6.46 | 0.00 | 0.29 | 11.65 | 18.60 | 37.7 |
-| **HDR Durand Bilateral (Ours)** | **6.95** | **0.00** | **0.47** | **16.05** | **34.04** | **35.3** |
-| Mertens Exposure Fusion | 6.78 | 1.95 | 0.36 | 13.19 | 22.90 | 14.4 |
+Lower is better. Values are in stops.
 
-> **Key Takeaway:** **Durand Bilateral (Ours)** achieves the highest tonal richness (**`6.95 bits`** entropy), eliminates crushed shadows (**`0.00%`** dark clipping vs. `22.67%` in the single `-3.0 EV` shot), keeps blown highlights below **`0.5%`** (vs. `56.02%` in the single `+3.0 EV` shot), and delivers the strongest recovered highlight detail (**`34.04`** smoothed Sobel gradient).
+| Method | All pixels | Moving region |
+|---|---|---|
+| sRGB, no ghost removal | 0.27 | 1.13 |
+| **sRGB with ghost removal** | **0.10** | **0.08** |
+| sRGB, ghost removal, noise-aware weight | 0.17 | 0.41 |
+| Debevec with ghost removal | 0.75 | 0.97 |
 
-### Generated Visual Artifacts (`hdr_outputs/`)
-* `before_after_hero.png` — 50/50 split-screen comparison banner for the README header
-* `tone_mapping_grid.png` — 2×3 side-by-side comparison of all 6 tone-mapping / fusion methods
-* `detail_recovery_crops.png` — Zoomed sun/sky highlights vs. deep archway shadow recovery
-* `deghosting_comparison.png` — 4-panel proof of reference-based ghost detection & soft removal
-* `alignment_check.png` — Before/after Canny Edge-IoU structural alignment overlay
-* `crf_calibration_curves.png` — Recovered R/G/B log-inverse CRF vs. Gamma 2.2 and sRGB EOTF
-* `radiance_map_log_heatmap.png` — False-color $\log_2$ EV dynamic range map & histogram
-* `parameter_sweep.png` — Durand contrast ratio (`20:1`, `80:1`, `220:1`) and `LAB-CLAHE` sweep
-* `metrics_charts.png` & `metrics_summary.csv` — Objective dual-extreme gradient and clipping charts
-* `desert_scene.hdr` — Exported 32-bit float Radiance HDR image
+### Image quality
 
----
+| Image | Crushed % | Blown % | Entropy | Local contrast |
+|---|---|---|---|---|
+| Middle exposure | 0.00 | 41.55 | 3.86 | 6.06 |
+| Reinhard (ours) | 4.88 | 0.81 | 5.25 | 3.90 |
+| Local bilateral (ours) | 0.00 | 7.48 | 6.00 | 5.99 |
+| Drago | 0.00 | 0.00 | 5.31 | 4.00 |
+| Mantiuk | 0.00 | 0.81 | 5.09 | 3.04 |
+| Mertens fusion | 5.26 | 0.01 | 6.28 | 5.51 |
 
-## 5. How to Run
+- Every fused output lost far less highlight detail than the middle exposure.
+- The local bilateral operator kept contrast and shadow detail, but left a light halo around the building.
+- Global operators protected highlights but looked flatter.
+- No method was best on every measure.
 
-### Option A: Google Colab (Recommended)
-1. Upload `Multi_Exposure_HDR_Desert_Lighting.ipynb` to [Google Colab](https://colab.research.google.com/).
-2. *(Optional)* Upload 3–5 bracketed photos (`.JPG`, `.PNG`, or `.HEIC`) into `/content/input_brackets/` — keep EXIF metadata intact (transfer via Drive/USB/AirDrop, not WhatsApp).
-3. Click **Runtime → Run all**. If `input_brackets/` has fewer than 3 photos, the notebook automatically runs on the built-in ~15 EV synthetic desert benchmark.
-4. *(Tip for real brackets)* Set `"REF_FRAME_IDX": 2` (the middle exposure) in `CONFIG` for balanced deghosting and hero comparison, and tune `"GHOST_TAU_STOPS"` (`0.45–0.85 EV`) if moving subjects leave faint edges.
+![Before and after](results/before_after.jpg)
 
-### Option B: Local Jupyter
-```bash
-pip install opencv-python numpy pandas matplotlib pillow pillow-heif
-jupyter notebook Multi_Exposure_HDR_Desert_Lighting.ipynb
-```
+## Limitations
 
----
+- Alignment does not correct perspective or parallax.
+- Motion cannot be detected where the reference frame is clipped.
+- Synthetic results do not guarantee the same performance on real scenes.
 
-## 6. Capture Guide for Real Egyptian Brackets
+## How to Run
 
-* **Bracket Spacing:** 3–5 frames spaced `±1.5` to `±2.0 EV` apart.
-* **Lock Everything Except Shutter Speed:** Keep focus, white balance, and ISO locked (`ISO 50–100` in daylight). On iPhone 8 (iOS 16), use a manual camera app like **Yamera** and set **Settings → Camera → Formats → Most Compatible** (JPEG) or rely on the notebook's built-in `.HEIC` loader.
-* **Stability:** Brace the phone on a ledge or tripod so `AlignMTB` auto-crop stays minimal.
-* **Stretch-Goal Testing:** Capture **Set A (static)** to confirm `0.0%` false-positive ghosting, and **Set B (walking person)** from the exact same spot to showcase real-world motion removal.
+1. Open `10_HDR_Fusion_Desert_Lighting.ipynb` in Google Colab.
+2. For the demo, keep `USE_SYNTHETIC = True` and choose **Runtime → Run all**.
+3. For your own photos, set `USE_SYNTHETIC = False`, run all cells and upload 3–5 JPEG exposures.
+
+Capture tips: use a tripod if possible, lock ISO, focus and white balance, and change only the shutter speed.
+
+## Future Work
+
+- Test on self-captured Egyptian outdoor scenes
+- Add perspective alignment and RAW input
+- Improve ghost removal
